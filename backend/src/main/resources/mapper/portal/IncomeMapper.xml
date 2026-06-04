@@ -1,0 +1,646 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xl.copyright.portal.mapper.IncomeMapper">
+
+    <resultMap id="DashboardPlatformIncomeVOMap" type="com.xl.copyright.portal.vo.DashboardPlatformIncomeVO">
+        <result column="douyin_mini_app_income" property="douyinMiniAppIncome"/>
+        <result column="weixin_mini_app_income" property="weixinMiniAppIncome"/>
+        <result column="native_income" property="nativeIncome"/>
+        <result column="pdd_income" property="contentDistributionIncome"/>
+    </resultMap>
+
+    <resultMap id="SettlementDataDayVOMap" type="com.xl.copyright.portal.vo.SettlementDataDayVO">
+        <result column="stat_date" property="statDate"/>
+        <result column="paid_income" property="paidIncome"/>
+        <result column="free_income" property="freeIncome"/>
+        <result column="distribution_income" property="distributionIncome"/>
+        <result column="share_amount" property="shareAmount"/>
+    </resultMap>
+
+    <resultMap id="SettlementDataDetailVOMap" type="com.xl.copyright.portal.vo.SettlementDataDetailVO">
+        <result column="drama_id" property="dramaId"/>
+        <result column="drama_title" property="dramaTitle"/>
+        <result column="paid_income" property="paidIncome"/>
+        <result column="free_income" property="freeIncome"/>
+        <result column="distribution_income" property="distributionIncome"/>
+        <result column="share_amount" property="shareAmount"/>
+    </resultMap>
+
+    <resultMap id="SettlementDataCenterItemVOMap" type="com.xl.copyright.portal.vo.SettlementDataCenterItemVO">
+        <result column="project_id" property="projectId"/>
+        <result column="work_name" property="workName"/>
+        <result column="work_type" property="workType"/>
+        <result column="launch_date" property="launchDate"/>
+        <result column="member_name" property="memberName"/>
+        <result column="contract_no" property="contractNo"/>
+        <result column="total_guarantee_amount" property="totalGuaranteeAmount"/>
+        <result column="mini_program_share" property="miniProgramShare"/>
+        <result column="native_share" property="nativeShare"/>
+        <result column="pdd_share" property="pddShare"/>
+        <result column="total_share" property="totalShare"/>
+        <result column="settled_amount" property="settledAmount"/>
+    </resultMap>
+
+    <resultMap id="SettlementDataCenterDetailVOMap" type="com.xl.copyright.portal.vo.SettlementDataCenterDetailVO">
+        <result column="stat_date" property="statDate"/>
+        <result column="mini_program_share" property="miniProgramShare"/>
+        <result column="native_share" property="nativeShare"/>
+        <result column="pdd_share" property="pddShare"/>
+        <result column="total_share" property="totalShare"/>
+    </resultMap>
+
+    <resultMap id="SettlementDataCenterSummaryVOMap" type="com.xl.copyright.portal.vo.SettlementDataCenterSummaryVO">
+        <result column="mini_program_share_total" property="miniProgramShareTotal"/>
+        <result column="native_share_total" property="nativeShareTotal"/>
+        <result column="pdd_share_total" property="pddShareTotal"/>
+        <result column="total_share_total" property="totalShareTotal"/>
+    </resultMap>
+
+    <resultMap id="SettlementTemplateMetricVOMap" type="com.xl.copyright.portal.vo.SettlementTemplateMetricVO">
+        <result column="native_free_revenue" property="nativeFreeRevenue"/>
+        <result column="native_paid_revenue" property="nativePaidRevenue"/>
+        <result column="native_natural_revenue" property="nativeNaturalRevenue"/>
+        <result column="mini_app_free_revenue" property="miniAppFreeRevenue"/>
+        <result column="mini_app_paid_revenue" property="miniAppPaidRevenue"/>
+        <result column="hongguo_revenue" property="hongguoRevenue"/>
+        <result column="pdd_revenue" property="pddRevenue"/>
+        <result column="native_free_cost" property="nativeFreeCost"/>
+        <result column="native_paid_cost" property="nativePaidCost"/>
+        <result column="mini_app_free_cost" property="miniAppFreeCost"/>
+        <result column="mini_app_paid_cost" property="miniAppPaidCost"/>
+    </resultMap>
+
+    <!-- 所有短剧的 project_ids（工作台，不过滤合同状态） -->
+    <sql id="allProjectIds">
+        SELECT DISTINCT video_project_id FROM tidb.xl_copyright.biz_drama
+        WHERE member_id = #{memberId} AND video_project_id IS NOT NULL AND video_project_id != ''
+    </sql>
+
+    <!-- 已生效合同关联的 project_ids（数据中心） -->
+    <sql id="activeProjectIds">
+        SELECT DISTINCT d.video_project_id
+        FROM tidb.xl_copyright.biz_contract c
+        JOIN tidb.xl_copyright.biz_drama d ON d.contract_id = c.contract_id AND d.member_id = c.member_id
+        WHERE c.member_id = #{memberId}
+          AND c.contract_status = 'active'
+          AND c.del_flag = '0'
+          AND d.del_flag = '0'
+          AND d.video_project_id IS NOT NULL
+          AND d.video_project_id != ''
+    </sql>
+
+    <!-- 抖音小程序 app_id -->
+    <sql id="douyinAppIds">
+        SELECT app_id FROM tidb.deepthink.mini_app_info
+        WHERE plat_type = 2 AND business_type = 1 AND business_line = '6'
+    </sql>
+
+    <!-- 微信小程序 app_id -->
+    <sql id="weixinAppIds">
+        SELECT app_id FROM tidb.deepthink.mini_app_info
+        WHERE plat_type = 1 AND business_type = 1 AND business_line = '6'
+    </sql>
+
+    <!-- 端原生 app_id -->
+    <sql id="nativeAppIds">
+        SELECT app_id FROM tidb.deepthink.mini_app_info
+        WHERE plat_type = 7 AND business_type IN (9, 11) AND business_line = '7'
+    </sql>
+
+    <sql id="producerSettlementProjectBase">
+        SELECT
+            CAST(d.video_project_id AS CHAR) AS project_id,
+            MAX(d.contract_id) AS contract_id,
+            MAX(d.title) AS work_name,
+            '短剧' AS work_type
+        FROM tidb.xl_copyright.biz_drama d
+        WHERE d.member_id = #{memberId}
+          AND d.del_flag = '0'
+          AND d.video_project_id IS NOT NULL
+          AND d.video_project_id != ''
+          <if test="keyword != null and keyword != ''">
+              AND d.title LIKE CONCAT('%', #{keyword}, '%')
+          </if>
+        GROUP BY d.video_project_id
+    </sql>
+
+    <sql id="scriptwriterSettlementProjectBase">
+        SELECT
+            CAST(s.video_project_id AS CHAR) AS project_id,
+            MAX(s.contract_id) AS contract_id,
+            MAX(s.script_name) AS work_name,
+            '剧本' AS work_type
+        FROM tidb.xl_copyright.biz_script_submission s
+        WHERE s.member_id = #{memberId}
+          AND s.del_flag = '0'
+          AND s.video_project_id IS NOT NULL
+          AND s.video_project_id != ''
+          <if test="keyword != null and keyword != ''">
+              AND s.script_name LIKE CONCAT('%', #{keyword}, '%')
+          </if>
+        GROUP BY s.video_project_id
+    </sql>
+
+    <sql id="movieProjectSource">
+        SELECT DISTINCT
+            CAST(video_project_id AS CHAR) AS video_project_id,
+            moive_id,
+            movie_platform
+        FROM tidb.deepthink.all_moive
+        WHERE video_project_id IS NOT NULL
+          AND video_project_id != ''
+          AND moive_id IS NOT NULL
+          AND moive_id != '-9999'
+    </sql>
+
+    <sql id="producerSettlementDailyMetricSource">
+        SELECT
+            r.project_id,
+            r.stat_date,
+            r.mini_program_share,
+            r.native_share,
+            r.pdd_share,
+            COALESCE(c.free_traffic_cost, 0) AS free_traffic_cost,
+            COALESCE(c.paid_traffic_cost, 0) AS paid_traffic_cost,
+            COALESCE(c.native_free_traffic_cost, 0) AS native_free_traffic_cost,
+            COALESCE(c.native_paid_traffic_cost, 0) AS native_paid_traffic_cost,
+            COALESCE(c.distribution_cost, 0) AS distribution_cost,
+            COALESCE(ct.contract_amount, 0) AS contract_amount,
+            COALESCE(rp.share_ratio, 0) AS share_ratio
+        FROM (
+            SELECT
+                m.video_project_id AS project_id,
+                a.stat_date,
+                SUM(CASE WHEN a.ma_appid IN (<include refid="douyinAppIds"/>) THEN IFNULL(a.share_iaa_amount, 0) + IFNULL(a.share_pay_amount, 0) ELSE 0 END) +
+                SUM(CASE WHEN a.ma_appid IN (<include refid="weixinAppIds"/>) THEN IFNULL(a.share_iaa_amount, 0) + IFNULL(a.share_pay_amount, 0) ELSE 0 END) AS mini_program_share,
+                SUM(CASE WHEN a.ma_appid IN (<include refid="nativeAppIds"/>) THEN IFNULL(a.share_iaa_amount, 0) + IFNULL(a.share_pay_amount, 0) ELSE 0 END) AS native_share,
+                SUM(CASE WHEN m.movie_platform = 6 THEN IFNULL(a.share_iaa_amount, 0) + IFNULL(a.share_pay_amount, 0) ELSE 0 END) AS pdd_share
+            FROM application.user_data_report_daily a
+            JOIN (<include refid="movieProjectSource"/>) m ON a.movie_id = m.moive_id
+            WHERE a.movie_id != '-9999'
+              AND m.video_project_id IN (SELECT bp.project_id FROM (<include refid="producerSettlementProjectBase"/>) bp)
+              <if test="dateFrom != null">AND a.stat_date &gt;= #{dateFrom}</if>
+              <if test="dateTo != null">AND a.stat_date &lt;= #{dateTo}</if>
+            GROUP BY m.video_project_id, a.stat_date
+        ) r
+        LEFT JOIN (
+            SELECT
+                m.video_project_id AS project_id,
+                a.stat_date,
+                SUM(CASE WHEN b.plat_type IN (1, 2) AND b.business_line = 6 AND b.realization_type = 1 THEN IFNULL(a.real_cost_amount, 0) ELSE 0 END) AS free_traffic_cost,
+                SUM(CASE WHEN b.plat_type IN (1, 2) AND b.business_line = 6 AND b.realization_type = 0 THEN IFNULL(a.real_cost_amount, 0) ELSE 0 END) AS paid_traffic_cost,
+                SUM(CASE WHEN b.plat_type = 7 AND b.business_line = 7 AND b.realization_type = 1 THEN IFNULL(a.real_cost_amount, 0) ELSE 0 END) AS native_free_traffic_cost,
+                SUM(CASE WHEN b.plat_type = 7 AND b.business_line = 7 AND b.realization_type = 0 THEN IFNULL(a.real_cost_amount, 0) ELSE 0 END) AS native_paid_traffic_cost,
+                SUM(CASE WHEN b.business_line IN (2, 8, 9) THEN IFNULL(a.real_cost_amount, 0) ELSE 0 END) AS distribution_cost
+            FROM application.media_ad_report_daily a
+            LEFT JOIN tidb.deepthink.mini_app_info b ON a.ma_appid = b.app_id
+            JOIN (<include refid="movieProjectSource"/>) m ON a.movie_id = m.moive_id
+            WHERE a.movie_id != '-9999'
+              AND m.video_project_id IN (SELECT bp.project_id FROM (<include refid="producerSettlementProjectBase"/>) bp)
+              <if test="dateFrom != null">AND a.stat_date &gt;= #{dateFrom}</if>
+              <if test="dateTo != null">AND a.stat_date &lt;= #{dateTo}</if>
+            GROUP BY m.video_project_id, a.stat_date
+        ) c ON c.project_id = r.project_id AND c.stat_date = r.stat_date
+        LEFT JOIN (
+            SELECT bp.project_id, bp.contract_id
+            FROM (<include refid="producerSettlementProjectBase"/>) bp
+        ) p2 ON p2.project_id = r.project_id
+        LEFT JOIN tidb.xl_copyright.biz_contract ct ON ct.contract_id = p2.contract_id AND ct.del_flag = '0'
+        LEFT JOIN tidb.xl_copyright.biz_revenue_plan rp ON rp.plan_id = ct.revenue_plan_id AND rp.del_flag = '0'
+    </sql>
+
+    <sql id="scriptwriterSettlementDailyMetricSource">
+        SELECT
+            r.project_id,
+            r.stat_date,
+            r.mini_program_share,
+            r.native_share,
+            r.pdd_share,
+            COALESCE(c.free_traffic_cost, 0) AS free_traffic_cost,
+            COALESCE(c.paid_traffic_cost, 0) AS paid_traffic_cost,
+            COALESCE(c.native_free_traffic_cost, 0) AS native_free_traffic_cost,
+            COALESCE(c.native_paid_traffic_cost, 0) AS native_paid_traffic_cost,
+            COALESCE(c.distribution_cost, 0) AS distribution_cost,
+            COALESCE(ct.contract_amount, 0) AS contract_amount,
+            COALESCE(rp.share_ratio, 0) AS share_ratio
+        FROM (
+            SELECT
+                m.video_project_id AS project_id,
+                a.stat_date,
+                SUM(CASE WHEN a.ma_appid IN (<include refid="douyinAppIds"/>) THEN IFNULL(a.share_iaa_amount, 0) + IFNULL(a.share_pay_amount, 0) ELSE 0 END) +
+                SUM(CASE WHEN a.ma_appid IN (<include refid="weixinAppIds"/>) THEN IFNULL(a.share_iaa_amount, 0) + IFNULL(a.share_pay_amount, 0) ELSE 0 END) AS mini_program_share,
+                SUM(CASE WHEN a.ma_appid IN (<include refid="nativeAppIds"/>) THEN IFNULL(a.share_iaa_amount, 0) + IFNULL(a.share_pay_amount, 0) ELSE 0 END) AS native_share,
+                SUM(CASE WHEN m.movie_platform = 6 THEN IFNULL(a.share_iaa_amount, 0) + IFNULL(a.share_pay_amount, 0) ELSE 0 END) AS pdd_share
+            FROM application.user_data_report_daily a
+            JOIN (<include refid="movieProjectSource"/>) m ON a.movie_id = m.moive_id
+            WHERE a.movie_id != '-9999'
+              AND m.video_project_id IN (SELECT bp.project_id FROM (<include refid="scriptwriterSettlementProjectBase"/>) bp)
+              <if test="dateFrom != null">AND a.stat_date &gt;= #{dateFrom}</if>
+              <if test="dateTo != null">AND a.stat_date &lt;= #{dateTo}</if>
+            GROUP BY m.video_project_id, a.stat_date
+        ) r
+        LEFT JOIN (
+            SELECT
+                m.video_project_id AS project_id,
+                a.stat_date,
+                SUM(CASE WHEN b.plat_type IN (1, 2) AND b.business_line = 6 AND b.realization_type = 1 THEN IFNULL(a.real_cost_amount, 0) ELSE 0 END) AS free_traffic_cost,
+                SUM(CASE WHEN b.plat_type IN (1, 2) AND b.business_line = 6 AND b.realization_type = 0 THEN IFNULL(a.real_cost_amount, 0) ELSE 0 END) AS paid_traffic_cost,
+                SUM(CASE WHEN b.plat_type = 7 AND b.business_line = 7 AND b.realization_type = 1 THEN IFNULL(a.real_cost_amount, 0) ELSE 0 END) AS native_free_traffic_cost,
+                SUM(CASE WHEN b.plat_type = 7 AND b.business_line = 7 AND b.realization_type = 0 THEN IFNULL(a.real_cost_amount, 0) ELSE 0 END) AS native_paid_traffic_cost,
+                SUM(CASE WHEN b.business_line IN (2, 8, 9) THEN IFNULL(a.real_cost_amount, 0) ELSE 0 END) AS distribution_cost
+            FROM application.media_ad_report_daily a
+            LEFT JOIN tidb.deepthink.mini_app_info b ON a.ma_appid = b.app_id
+            JOIN (<include refid="movieProjectSource"/>) m ON a.movie_id = m.moive_id
+            WHERE a.movie_id != '-9999'
+              AND m.video_project_id IN (SELECT bp.project_id FROM (<include refid="scriptwriterSettlementProjectBase"/>) bp)
+              <if test="dateFrom != null">AND a.stat_date &gt;= #{dateFrom}</if>
+              <if test="dateTo != null">AND a.stat_date &lt;= #{dateTo}</if>
+            GROUP BY m.video_project_id, a.stat_date
+        ) c ON c.project_id = r.project_id AND c.stat_date = r.stat_date
+        LEFT JOIN (
+            SELECT bp.project_id, bp.contract_id
+            FROM (<include refid="scriptwriterSettlementProjectBase"/>) bp
+        ) p2 ON p2.project_id = r.project_id
+        LEFT JOIN tidb.xl_copyright.biz_contract ct ON ct.contract_id = p2.contract_id AND ct.del_flag = '0'
+        LEFT JOIN tidb.xl_copyright.biz_revenue_plan rp ON rp.plan_id = ct.revenue_plan_id AND rp.del_flag = '0'
+    </sql>
+
+    <!-- 工作台：平台收益汇总（与数据中心保持一致，仅统计已生效合同的短剧） -->
+    <select id="selectPlatformIncome" resultMap="DashboardPlatformIncomeVOMap">
+        SELECT
+            COALESCE(SUM(CASE WHEN a.ma_appid IN (<include refid="douyinAppIds"/>)
+                THEN IFNULL(a.iaa_amount,0)+IFNULL(a.pay_amount,0) ELSE 0 END),0) AS douyin_mini_app_income,
+            COALESCE(SUM(CASE WHEN a.ma_appid IN (<include refid="weixinAppIds"/>)
+                THEN IFNULL(a.iaa_amount,0)+IFNULL(a.pay_amount,0) ELSE 0 END),0) AS weixin_mini_app_income,
+            COALESCE(SUM(CASE WHEN a.ma_appid IN (<include refid="nativeAppIds"/>)
+                THEN IFNULL(a.iaa_amount,0)+IFNULL(a.pay_amount,0) ELSE 0 END),0) AS native_income,
+            COALESCE(SUM(CASE WHEN a.movie_id IN (
+                SELECT DISTINCT moive_id FROM tidb.deepthink.all_moive
+                WHERE movie_platform = 6
+                  AND video_project_id IN (<include refid="activeProjectIds"/>)
+            ) THEN IFNULL(a.iaa_amount,0)+IFNULL(a.pay_amount,0) ELSE 0 END),0) AS pdd_income
+        FROM application.user_data_report_daily a
+        WHERE a.movie_id != '-9999'
+          AND a.movie_id IN (
+            SELECT DISTINCT moive_id FROM tidb.deepthink.all_moive
+            WHERE video_project_id IN (<include refid="activeProjectIds"/>)
+          )
+        <if test="dateFrom != null">AND a.stat_date &gt;= #{dateFrom}</if>
+        <if test="dateTo != null">AND a.stat_date &lt;= #{dateTo}</if>
+    </select>
+
+    <!-- 数据中心：按日汇总（active合同，分页） -->
+    <select id="selectSettlementDataByDay" resultMap="SettlementDataDayVOMap">
+        SELECT
+            STR_TO_DATE(CAST(a.stat_date AS CHAR),'%Y%m%d') AS stat_date,
+            SUM(CASE WHEN a.ma_appid IN (<include refid="nativeAppIds"/>) THEN IFNULL(a.pay_amount,0) ELSE 0 END) +
+            SUM(CASE WHEN a.ma_appid IN (<include refid="douyinAppIds"/>) THEN IFNULL(a.pay_amount,0) ELSE 0 END) +
+            SUM(CASE WHEN a.ma_appid IN (<include refid="weixinAppIds"/>) THEN IFNULL(a.pay_amount,0) ELSE 0 END) AS paid_income,
+            SUM(CASE WHEN a.ma_appid IN (<include refid="nativeAppIds"/>) THEN IFNULL(a.iaa_amount,0) ELSE 0 END) +
+            SUM(CASE WHEN a.ma_appid IN (<include refid="douyinAppIds"/>) THEN IFNULL(a.iaa_amount,0) ELSE 0 END) +
+            SUM(CASE WHEN a.ma_appid IN (<include refid="weixinAppIds"/>) THEN IFNULL(a.iaa_amount,0) ELSE 0 END) AS free_income,
+            SUM(CASE WHEN a.movie_id IN (
+                SELECT DISTINCT moive_id FROM tidb.deepthink.all_moive
+                WHERE movie_platform = 6
+                  AND video_project_id IN (<include refid="activeProjectIds"/>)
+            ) THEN IFNULL(a.iaa_amount,0)+IFNULL(a.pay_amount,0) ELSE 0 END) AS distribution_income,
+            SUM(CASE WHEN a.ma_appid IN (<include refid="nativeAppIds"/>) THEN IFNULL(a.iaa_amount,0)+IFNULL(a.pay_amount,0) ELSE 0 END) +
+            SUM(CASE WHEN a.ma_appid IN (<include refid="douyinAppIds"/>) THEN IFNULL(a.iaa_amount,0)+IFNULL(a.pay_amount,0) ELSE 0 END) +
+            SUM(CASE WHEN a.ma_appid IN (<include refid="weixinAppIds"/>) THEN IFNULL(a.iaa_amount,0)+IFNULL(a.pay_amount,0) ELSE 0 END) +
+            SUM(CASE WHEN a.movie_id IN (
+                SELECT DISTINCT moive_id FROM tidb.deepthink.all_moive
+                WHERE movie_platform = 6
+                  AND video_project_id IN (<include refid="activeProjectIds"/>)
+            ) THEN IFNULL(a.iaa_amount,0)+IFNULL(a.pay_amount,0) ELSE 0 END) AS share_amount
+        FROM application.user_data_report_daily a
+        WHERE a.movie_id != '-9999'
+          AND a.movie_id IN (
+            SELECT DISTINCT moive_id FROM tidb.deepthink.all_moive
+            WHERE video_project_id IN (<include refid="activeProjectIds"/>)
+          )
+        <if test="dateFrom != null">AND a.stat_date &gt;= #{dateFrom}</if>
+        <if test="dateTo != null">AND a.stat_date &lt;= #{dateTo}</if>
+        GROUP BY a.stat_date
+        ORDER BY a.stat_date DESC
+        LIMIT #{pageSize} OFFSET #{offset}
+    </select>
+
+    <!-- 数据中心：按日汇总总条数 -->
+    <select id="selectSettlementDataCount" resultType="java.lang.Long">
+        SELECT COUNT(DISTINCT a.stat_date)
+        FROM application.user_data_report_daily a
+        WHERE a.movie_id != '-9999'
+          AND a.movie_id IN (
+            SELECT DISTINCT moive_id FROM tidb.deepthink.all_moive
+            WHERE video_project_id IN (<include refid="activeProjectIds"/>)
+          )
+        <if test="dateFrom != null">AND a.stat_date &gt;= #{dateFrom}</if>
+        <if test="dateTo != null">AND a.stat_date &lt;= #{dateTo}</if>
+    </select>
+
+    <!-- 数据中心：按月汇总流水（不含红果，用于KPI） -->
+    <select id="selectSettlementDataMonthSums" resultType="java.util.HashMap">
+        SELECT
+            CONCAT(SUBSTR(CAST(a.stat_date AS CHAR),1,4),'-',SUBSTR(CAST(a.stat_date AS CHAR),5,2)) AS month,
+            SUM(CASE WHEN a.ma_appid IN (<include refid="nativeAppIds"/>) THEN IFNULL(a.iaa_amount,0)+IFNULL(a.pay_amount,0) ELSE 0 END) +
+            SUM(CASE WHEN a.ma_appid IN (<include refid="douyinAppIds"/>) THEN IFNULL(a.iaa_amount,0)+IFNULL(a.pay_amount,0) ELSE 0 END) +
+            SUM(CASE WHEN a.ma_appid IN (<include refid="weixinAppIds"/>) THEN IFNULL(a.iaa_amount,0)+IFNULL(a.pay_amount,0) ELSE 0 END) +
+            SUM(CASE WHEN a.movie_id IN (
+                SELECT DISTINCT moive_id FROM tidb.deepthink.all_moive
+                WHERE movie_platform = 6
+                  AND video_project_id IN (<include refid="activeProjectIds"/>)
+            ) THEN IFNULL(a.iaa_amount,0)+IFNULL(a.pay_amount,0) ELSE 0 END) AS share_amount
+        FROM application.user_data_report_daily a
+        WHERE a.movie_id != '-9999'
+          AND a.movie_id IN (
+            SELECT DISTINCT moive_id FROM tidb.deepthink.all_moive
+            WHERE video_project_id IN (<include refid="activeProjectIds"/>)
+          )
+        <if test="dateFrom != null">AND a.stat_date &gt;= #{dateFrom}</if>
+        <if test="dateTo != null">AND a.stat_date &lt;= #{dateTo}</if>
+        GROUP BY month
+        ORDER BY month DESC
+    </select>
+
+    <!-- 数据中心：每月最新结算日（用于红果叠加到该行） -->
+    <select id="selectLatestStatDatePerMonth" resultType="java.util.HashMap">
+        SELECT
+            CONCAT(SUBSTR(CAST(a.stat_date AS CHAR),1,4),'-',SUBSTR(CAST(a.stat_date AS CHAR),5,2)) AS month,
+            MAX(a.stat_date) AS latest_stat_date
+        FROM application.user_data_report_daily a
+        WHERE a.movie_id != '-9999'
+          AND a.movie_id IN (
+            SELECT DISTINCT moive_id FROM tidb.deepthink.all_moive
+            WHERE video_project_id IN (<include refid="activeProjectIds"/>)
+          )
+        <if test="dateFrom != null">AND a.stat_date &gt;= #{dateFrom}</if>
+        <if test="dateTo != null">AND a.stat_date &lt;= #{dateTo}</if>
+        GROUP BY month
+    </select>
+
+    <!-- 数据中心：按项目按日汇总（基于 content_revenue_overview，参数不变） -->
+    <select id="selectSettlementProjectDataByDay" resultMap="SettlementDataDayVOMap">
+        SELECT
+            STR_TO_DATE(CAST(c.stat_date AS CHAR),'%Y%m%d') AS stat_date,
+            SUM(COALESCE(c.ma_iap_income, 0) + COALESCE(c.dys_iap_income, 0) + COALESCE(c.kszj_iap_income, 0)) AS paid_income,
+            SUM(COALESCE(c.ma_iaa_income_1, 0) + COALESCE(c.dys_iaa_income_1, 0) + COALESCE(c.kszj_iaa_income, 0)) AS free_income,
+            SUM(COALESCE(c.ksfx_ls, 0) + COALESCE(c.ksfx_fc, 0) + COALESCE(c.ksdr_ls, 0) + COALESCE(c.ksdr_fc, 0)
+                + COALESCE(c.dys_zrl_share_iaa_amount, 0) + COALESCE(c.pdd_share_iaa_amount, 0)) AS distribution_income,
+            SUM(COALESCE(c.ma_iap_income, 0) + COALESCE(c.dys_iap_income, 0) + COALESCE(c.kszj_iap_income, 0)
+                + COALESCE(c.ma_iaa_income_1, 0) + COALESCE(c.dys_iaa_income_1, 0) + COALESCE(c.kszj_iaa_income, 0)
+                + COALESCE(c.ksfx_ls, 0) + COALESCE(c.ksfx_fc, 0) + COALESCE(c.ksdr_ls, 0) + COALESCE(c.ksdr_fc, 0)
+                + COALESCE(c.dys_zrl_share_iaa_amount, 0) + COALESCE(c.pdd_share_iaa_amount, 0)) AS share_amount
+        FROM application.content_revenue_overview c
+        WHERE c.video_project_id IN
+        <foreach collection="projectIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        <if test="dateFrom != null">AND c.stat_date &gt;= #{dateFrom}</if>
+        <if test="dateTo != null">AND c.stat_date &lt;= #{dateTo}</if>
+        GROUP BY c.stat_date
+        ORDER BY c.stat_date DESC
+    </select>
+
+    <!-- 数据中心：按日短剧明细（active合同） -->
+    <select id="selectSettlementDataDetail" resultMap="SettlementDataDetailVOMap">
+        SELECT
+            a.movie_id AS drama_id,
+            SUM(CASE WHEN a.ma_appid IN (<include refid="nativeAppIds"/>) THEN IFNULL(a.pay_amount,0) ELSE 0 END) +
+            SUM(CASE WHEN a.ma_appid IN (<include refid="douyinAppIds"/>) THEN IFNULL(a.pay_amount,0) ELSE 0 END) +
+            SUM(CASE WHEN a.ma_appid IN (<include refid="weixinAppIds"/>) THEN IFNULL(a.pay_amount,0) ELSE 0 END) AS paid_income,
+            SUM(CASE WHEN a.ma_appid IN (<include refid="nativeAppIds"/>) THEN IFNULL(a.iaa_amount,0) ELSE 0 END) +
+            SUM(CASE WHEN a.ma_appid IN (<include refid="douyinAppIds"/>) THEN IFNULL(a.iaa_amount,0) ELSE 0 END) +
+            SUM(CASE WHEN a.ma_appid IN (<include refid="weixinAppIds"/>) THEN IFNULL(a.iaa_amount,0) ELSE 0 END) AS free_income,
+            SUM(CASE WHEN a.movie_id IN (
+                SELECT DISTINCT moive_id FROM tidb.deepthink.all_moive
+                WHERE movie_platform = 6
+                  AND video_project_id IN (<include refid="activeProjectIds"/>)
+            ) THEN IFNULL(a.iaa_amount,0)+IFNULL(a.pay_amount,0) ELSE 0 END) AS distribution_income,
+            SUM(CASE WHEN a.ma_appid IN (<include refid="nativeAppIds"/>) THEN IFNULL(a.iaa_amount,0)+IFNULL(a.pay_amount,0) ELSE 0 END) +
+            SUM(CASE WHEN a.ma_appid IN (<include refid="douyinAppIds"/>) THEN IFNULL(a.iaa_amount,0)+IFNULL(a.pay_amount,0) ELSE 0 END) +
+            SUM(CASE WHEN a.ma_appid IN (<include refid="weixinAppIds"/>) THEN IFNULL(a.iaa_amount,0)+IFNULL(a.pay_amount,0) ELSE 0 END) +
+            SUM(CASE WHEN a.movie_id IN (
+                SELECT DISTINCT moive_id FROM tidb.deepthink.all_moive
+                WHERE movie_platform = 6
+                  AND video_project_id IN (<include refid="activeProjectIds"/>)
+            ) THEN IFNULL(a.iaa_amount,0)+IFNULL(a.pay_amount,0) ELSE 0 END) AS share_amount
+        FROM application.user_data_report_daily a
+        WHERE a.movie_id != '-9999'
+          AND a.movie_id IN (
+            SELECT DISTINCT moive_id FROM tidb.deepthink.all_moive
+            WHERE video_project_id IN (<include refid="activeProjectIds"/>)
+          )
+          AND a.stat_date = #{statDate}
+        GROUP BY a.movie_id
+    </select>
+
+    <!-- 数据中心：按项目查收益明细（基于 content_revenue_overview，参数不变） -->
+    <select id="selectSettlementProjectDataDetail" resultMap="SettlementDataDetailVOMap">
+        SELECT
+            CAST(c.video_project_id AS CHAR) AS drama_id,
+            MAX(c.video_project_name) AS drama_title,
+            SUM(COALESCE(c.ma_iap_income, 0) + COALESCE(c.dys_iap_income, 0) + COALESCE(c.kszj_iap_income, 0)) AS paid_income,
+            SUM(COALESCE(c.ma_iaa_income_1, 0) + COALESCE(c.dys_iaa_income_1, 0) + COALESCE(c.kszj_iaa_income, 0)) AS free_income,
+            SUM(COALESCE(c.ksfx_ls, 0) + COALESCE(c.ksfx_fc, 0) + COALESCE(c.ksdr_ls, 0) + COALESCE(c.ksdr_fc, 0)
+                + COALESCE(c.dys_zrl_share_iaa_amount, 0) + COALESCE(c.pdd_share_iaa_amount, 0)) AS distribution_income,
+            SUM(COALESCE(c.ma_iap_income, 0) + COALESCE(c.dys_iap_income, 0) + COALESCE(c.kszj_iap_income, 0)
+                + COALESCE(c.ma_iaa_income_1, 0) + COALESCE(c.dys_iaa_income_1, 0) + COALESCE(c.kszj_iaa_income, 0)
+                + COALESCE(c.ksfx_ls, 0) + COALESCE(c.ksfx_fc, 0) + COALESCE(c.ksdr_ls, 0) + COALESCE(c.ksdr_fc, 0)
+                + COALESCE(c.dys_zrl_share_iaa_amount, 0) + COALESCE(c.pdd_share_iaa_amount, 0)) AS share_amount
+        FROM application.content_revenue_overview c
+        WHERE c.video_project_id IN
+        <foreach collection="projectIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+          AND c.stat_date = #{statDate}
+        GROUP BY c.video_project_id
+    </select>
+
+    <!-- movie_id → video_project_id 映射（active合同） -->
+    <select id="selectMovieToProjectMap" resultType="java.util.HashMap">
+        SELECT moive_id, video_project_id
+        FROM tidb.deepthink.all_moive
+        WHERE video_project_id IN (<include refid="activeProjectIds"/>)
+    </select>
+
+    <!-- video_project_id → 项目名称（active合同） -->
+    <select id="selectProjectNames" resultType="java.util.HashMap">
+        SELECT video_project_id, MAX(video_project_name) AS video_project_name
+        FROM tidb.deepthink.all_moive
+        WHERE video_project_id IN (<include refid="activeProjectIds"/>)
+        GROUP BY video_project_id
+    </select>
+
+    <!-- 红果收入汇总（工作台，仅已生效合同的短剧） -->
+    <select id="selectHongguoTotal" resultType="java.math.BigDecimal">
+        SELECT COALESCE(SUM(COALESCE(dys_fqx_iaa_amount, 0) + COALESCE(dys_fqx_pay_amount, 0)), 0)
+        FROM application.video_project_revenue
+        WHERE video_project_id IN (<include refid="activeProjectIds"/>)
+    </select>
+
+    <!-- 红果收入按项目（active合同） -->
+    <select id="selectHongguoByProject" resultType="java.util.HashMap">
+        SELECT video_project_id,
+               COALESCE(SUM(COALESCE(dys_fqx_iaa_amount, 0) + COALESCE(dys_fqx_pay_amount, 0)), 0) AS hongguo
+        FROM application.video_project_revenue
+        WHERE video_project_id IN (<include refid="activeProjectIds"/>)
+        GROUP BY video_project_id
+    </select>
+
+    <!-- 红果收入按项目指定月份（active合同） -->
+    <select id="selectHongguoByProjectForMonth" resultType="java.util.HashMap">
+        SELECT video_project_id,
+               COALESCE(SUM(COALESCE(dys_fqx_iaa_amount, 0) + COALESCE(dys_fqx_pay_amount, 0)), 0) AS hongguo
+        FROM application.video_project_revenue
+        WHERE video_project_id IN (<include refid="activeProjectIds"/>)
+          AND dt = #{month}
+        GROUP BY video_project_id
+    </select>
+
+    <!-- 红果收入按月汇总（数据中心，active合同且在 all_moive 中有映射） -->
+    <select id="selectHongguoByMonth" resultType="java.util.HashMap">
+        SELECT dt,
+               COALESCE(SUM(COALESCE(dys_fqx_iaa_amount, 0) + COALESCE(dys_fqx_pay_amount, 0)), 0) AS hongguo
+        FROM application.video_project_revenue
+        WHERE video_project_id IN (
+            SELECT DISTINCT video_project_id FROM tidb.deepthink.all_moive
+            WHERE video_project_id IN (<include refid="activeProjectIds"/>)
+        )
+        GROUP BY dt
+        ORDER BY dt
+    </select>
+
+    <select id="selectProducerSettlementDataCenterDailySummary" resultMap="SettlementDataCenterDetailVOMap">
+        SELECT
+            DATE_FORMAT(STR_TO_DATE(CAST(d.stat_date AS CHAR), '%Y%m%d'), '%Y-%m-%d') AS stat_date,
+            SUM(d.mini_program_share) AS mini_program_share,
+            SUM(d.native_share) AS native_share,
+            SUM(d.pdd_share) AS pdd_share,
+            SUM(
+                (
+                    (
+                        (d.mini_program_share + d.native_share + d.pdd_share)
+                        - (d.free_traffic_cost + d.paid_traffic_cost + d.native_free_traffic_cost + d.native_paid_traffic_cost + d.distribution_cost)
+                        - (d.mini_program_share * 0.06 + d.native_share * 0.01)
+                    ) * 0.9 * d.share_ratio / 100
+                ) - d.contract_amount
+            ) AS total_share
+        FROM (<include refid="producerSettlementDailyMetricSource"/>) d
+        GROUP BY d.stat_date
+        ORDER BY d.stat_date DESC
+    </select>
+
+    <select id="selectProducerSettlementDataCenterDetail" resultMap="SettlementDataCenterDetailVOMap">
+        SELECT
+            DATE_FORMAT(STR_TO_DATE(CAST(d.stat_date AS CHAR), '%Y%m%d'), '%Y-%m-%d') AS stat_date,
+            d.mini_program_share,
+            d.native_share,
+            d.pdd_share,
+            (
+                (
+                    (d.mini_program_share + d.native_share + d.pdd_share)
+                    - (d.free_traffic_cost + d.paid_traffic_cost + d.native_free_traffic_cost + d.native_paid_traffic_cost + d.distribution_cost)
+                    - (d.mini_program_share * 0.06 + d.native_share * 0.01)
+                ) * 0.9 * d.share_ratio / 100
+            ) - d.contract_amount AS total_share
+        FROM (<include refid="producerSettlementDailyMetricSource"/>) d
+        WHERE d.project_id = #{projectId}
+        ORDER BY d.stat_date DESC
+        LIMIT #{pageSize} OFFSET #{offset}
+    </select>
+
+    <select id="selectProducerSettlementDataCenterDetailCount" resultType="java.lang.Long">
+        SELECT COUNT(DISTINCT a.stat_date)
+        FROM application.user_data_report_daily a
+        JOIN (<include refid="movieProjectSource"/>) m ON a.movie_id = m.moive_id
+        WHERE a.movie_id != '-9999'
+          AND m.video_project_id = #{projectId}
+          AND EXISTS (
+              SELECT 1
+              FROM tidb.xl_copyright.biz_drama d
+              WHERE d.member_id = #{memberId}
+                AND d.del_flag = '0'
+                AND CAST(d.video_project_id AS CHAR) = #{projectId}
+          )
+          <if test="dateFrom != null">AND a.stat_date &gt;= #{dateFrom}</if>
+          <if test="dateTo != null">AND a.stat_date &lt;= #{dateTo}</if>
+    </select>
+
+    <select id="selectScriptwriterSettlementDataCenterDailySummary" resultMap="SettlementDataCenterDetailVOMap">
+        SELECT
+            DATE_FORMAT(STR_TO_DATE(CAST(d.stat_date AS CHAR), '%Y%m%d'), '%Y-%m-%d') AS stat_date,
+            SUM(d.mini_program_share) AS mini_program_share,
+            SUM(d.native_share) AS native_share,
+            SUM(d.pdd_share) AS pdd_share,
+            SUM(
+                (
+                    (
+                        (d.mini_program_share + d.native_share + d.pdd_share)
+                        - (d.free_traffic_cost + d.paid_traffic_cost + d.native_free_traffic_cost + d.native_paid_traffic_cost + d.distribution_cost)
+                        - (d.mini_program_share * 0.06 + d.native_share * 0.01)
+                    ) * 0.9 * d.share_ratio / 100
+                ) - d.contract_amount
+            ) AS total_share
+        FROM (<include refid="scriptwriterSettlementDailyMetricSource"/>) d
+        GROUP BY d.stat_date
+        ORDER BY d.stat_date DESC
+    </select>
+
+    <select id="selectScriptwriterSettlementDataCenterDetail" resultMap="SettlementDataCenterDetailVOMap">
+        SELECT
+            DATE_FORMAT(STR_TO_DATE(CAST(d.stat_date AS CHAR), '%Y%m%d'), '%Y-%m-%d') AS stat_date,
+            d.mini_program_share,
+            d.native_share,
+            d.pdd_share,
+            (
+                (
+                    (d.mini_program_share + d.native_share + d.pdd_share)
+                    - (d.free_traffic_cost + d.paid_traffic_cost + d.native_free_traffic_cost + d.native_paid_traffic_cost + d.distribution_cost)
+                    - (d.mini_program_share * 0.06 + d.native_share * 0.01)
+                ) * 0.9 * d.share_ratio / 100
+            ) - d.contract_amount AS total_share
+        FROM (<include refid="scriptwriterSettlementDailyMetricSource"/>) d
+        WHERE d.project_id = #{projectId}
+        ORDER BY d.stat_date DESC
+        LIMIT #{pageSize} OFFSET #{offset}
+    </select>
+
+    <select id="selectScriptwriterSettlementDataCenterDetailCount" resultType="java.lang.Long">
+        SELECT COUNT(DISTINCT a.stat_date)
+        FROM application.user_data_report_daily a
+        JOIN (<include refid="movieProjectSource"/>) m ON a.movie_id = m.moive_id
+        WHERE a.movie_id != '-9999'
+          AND m.video_project_id = #{projectId}
+          AND EXISTS (
+              SELECT 1
+              FROM tidb.xl_copyright.biz_script_submission s
+              WHERE s.member_id = #{memberId}
+                AND s.del_flag = '0'
+                AND CAST(s.video_project_id AS CHAR) = #{projectId}
+          )
+          <if test="dateFrom != null">AND a.stat_date &gt;= #{dateFrom}</if>
+          <if test="dateTo != null">AND a.stat_date &lt;= #{dateTo}</if>
+    </select>
+
+    <select id="selectSettlementTemplateMetric" resultMap="SettlementTemplateMetricVOMap">
+        SELECT
+            COALESCE(SUM(CASE WHEN b.plat_type = 7 AND b.business_type IN (9, 11) AND b.business_line = 7
+                THEN IFNULL(a.share_iaa_amount, 0) ELSE 0 END), 0) AS native_free_revenue,
+            COALESCE(SUM(CASE WHEN b.plat_type = 7 AND b.business_type IN (9, 11) AND b.business_line = 7
+                THEN IFNULL(a.share_pay_amount, 0) ELSE 0 END), 0) AS native_paid_revenue,
+            CAST(0 AS DECIMAL(18, 4)) AS native_natural_revenue,
+            CAST(0 AS DECIMAL(18, 4)) AS mini_app_free_revenue,
+            CAST(0 AS DECIMAL(18, 4)) AS mini_app_paid_revenue,
+            CAST(0 AS DECIMAL(18, 4)) AS hongguo_revenue,
+            CAST(0 AS DECIMAL(18, 4)) AS pdd_revenue,
+            CAST(0 AS DECIMAL(18, 4)) AS native_free_cost,
+            CAST(0 AS DECIMAL(18, 4)) AS native_paid_cost,
+            CAST(0 AS DECIMAL(18, 4)) AS mini_app_free_cost,
+            CAST(0 AS DECIMAL(18, 4)) AS mini_app_paid_cost
+        FROM application.user_data_report_daily a
+        LEFT JOIN tidb.deepthink.mini_app_info b ON a.ma_appid = b.app_id
+        LEFT JOIN tidb.deepthink.all_moive c ON a.movie_id = c.moive_id
+            AND FIND_IN_SET(c.movie_source, b.movie_sources) &gt; 0
+        WHERE a.movie_id != '-9999'
+          AND CAST(c.video_project_id AS CHAR) = #{projectId}
+          AND a.stat_date &gt;= CONCAT(REPLACE(#{settlementPeriod}, '-', ''), '01')
+          AND a.stat_date &lt;= DATE_FORMAT(LAST_DAY(STR_TO_DATE(CONCAT(#{settlementPeriod}, '-01'), '%Y-%m-%d')), '%Y%m%d')
+    </select>
+
+</mapper>

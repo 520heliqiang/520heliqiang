@@ -1,0 +1,40 @@
+{
+  "name": "xl-copyright-out-ui",
+  "version": "1.0.0",
+  "description": "版权对外服务系统前端",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc && vite build",
+    "build:test": "vue-tsc && vite build --mode test",
+    "build:prod": "vue-tsc && vite build --mode production",
+    "preview": "vite preview",
+    "type-check": "vue-tsc --noEmit",
+    "deploy:test": "node scripts/deploy.js test",
+    "deploy": "node scripts/deploy.js production"
+  },
+  "dependencies": {
+    "-": "^0.0.1",
+    "@arco-design/web-vue": "^2.56.3",
+    "D": "^1.0.0",
+    "axios": "^1.6.7",
+    "dayjs": "^1.11.10",
+    "minimist": "^1.2.8",
+    "pinia": "^2.1.7",
+    "pinia-plugin-persistedstate": "^3.2.1",
+    "sass": "^1.99.0",
+    "ssh2-sftp-client": "^12.1.1",
+    "unocss": "^66.6.8",
+    "vue": "^3.4.15",
+    "vue-router": "^4.3.0",
+    "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.5",
+    "@vitejs/plugin-vue": "^5.0.3",
+    "typescript": "5.3.3",
+    "vite": "^5.0.12",
+    "vue-tsc": "^1.8.27"
+  }
+}

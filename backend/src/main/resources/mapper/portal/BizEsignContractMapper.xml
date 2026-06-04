@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xl.copyright.portal.mapper.BizEsignContractMapper">
+
+    <select id="findByContractId" resultType="com.xl.copyright.portal.entity.BizEsignContract">
+        SELECT id, biz_contract_id, esign_flow_id, preview_file_url, download_url, flow_status, sign_status
+        FROM biz_esign_contract
+        WHERE biz_contract_id = #{contractId}
+        LIMIT 1
+    </select>
+
+    <select id="findByFlowId" resultType="com.xl.copyright.portal.entity.BizEsignContract">
+        SELECT id, biz_contract_id, esign_flow_id, preview_file_url, download_url, flow_status, sign_status
+        FROM biz_esign_contract
+        WHERE esign_flow_id = #{flowId}
+        LIMIT 1
+    </select>
+
+</mapper>

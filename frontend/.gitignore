@@ -1,0 +1,12 @@
+node_modules/
+scripts
+dist/
+.DS_Store
+*.local
+.env.local
+.env.*.local
+.idea/
+deploy-prod.sh
+deploy-test.sh
+yarn.lock
+package-lock.json

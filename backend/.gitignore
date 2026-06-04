@@ -1,0 +1,13 @@
+target/
+*.class
+*.jar
+*.war
+*.log
+logs/
+.idea/
+*.iml
+*.iws
+*.ipr
+.DS_Store
+.claude/
+.agents/

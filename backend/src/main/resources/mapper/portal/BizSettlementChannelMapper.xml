@@ -1,0 +1,575 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xl.copyright.portal.mapper.BizSettlementChannelMapper">
+
+    <resultMap id="SettlementDataCenterItemVOMap" type="com.xl.copyright.portal.vo.SettlementDataCenterItemVO">
+        <result column="drama_id" property="dramaId"/>
+        <result column="contract_id" property="contractId"/>
+        <result column="project_id" property="projectId"/>
+        <result column="work_name" property="workName"/>
+        <result column="work_type" property="workType"/>
+        <result column="launch_date" property="launchDate"/>
+        <result column="contract_no" property="contractNo"/>
+        <result column="total_guarantee_amount" property="totalGuaranteeAmount"/>
+        <result column="mini_program_share" property="miniProgramShare"/>
+        <result column="native_share" property="nativeShare"/>
+        <result column="hongguo_share" property="hongguoShare"/>
+        <result column="pdd_share" property="pddShare"/>
+        <result column="total_share" property="totalShare"/>
+        <result column="settled_amount" property="settledAmount"/>
+        <result column="tax_loss_amount" property="taxLossAmount"/>
+    </resultMap>
+
+    <resultMap id="SettlementDataCenterDetailVOMap" type="com.xl.copyright.portal.vo.SettlementDataCenterDetailVO">
+        <result column="stat_date" property="statDate"/>
+        <result column="mini_program_share" property="miniProgramShare"/>
+        <result column="native_share" property="nativeShare"/>
+        <result column="pdd_share" property="pddShare"/>
+        <result column="total_share" property="totalShare"/>
+    </resultMap>
+
+    <resultMap id="SettlementDataCenterMetricRowVOMap" type="com.xl.copyright.portal.vo.SettlementDataCenterMetricRowVO">
+        <result column="stat_date" property="statDate"/>
+        <result column="project_id" property="projectId"/>
+        <result column="contract_id" property="contractId"/>
+        <result column="daily_revenue" property="dailyRevenue"/>
+        <result column="cumulative_revenue" property="cumulativeRevenue"/>
+    </resultMap>
+
+    <sql id="settlementCenterYearFilter">
+        <if test="year != null and year != '' and year != 'all'">
+            WHERE LEFT(IFNULL(t.launch_date, ''), 4) = #{year}
+        </if>
+    </sql>
+
+    <sql id="producerSettlementCenterSource">
+        SELECT
+            c.drama_id AS drama_id,
+            c.contract_id AS contract_id,
+            CONCAT(c.video_project_id, '') AS project_id,
+            d.title AS work_name,
+            '短剧' AS work_type,
+            CASE
+                WHEN MAX(v.project_ad_date) IS NULL THEN NULL
+                ELSE LEFT(CAST(MAX(v.project_ad_date) AS CHAR), 10)
+            END AS launch_date,
+            ct.contract_no AS contract_no,
+            MAX(c.total_guarantee_amount) AS total_guarantee_amount,
+            IFNULL(SUM(CASE WHEN c.channel_type = 'XCX' THEN c.post_deduct_share ELSE 0 END), 0) AS mini_program_share,
+            IFNULL(SUM(CASE WHEN c.channel_type = 'DYS' THEN c.post_deduct_share ELSE 0 END), 0) AS native_share,
+            IFNULL(SUM(CASE WHEN c.channel_type = 'HG' THEN c.post_deduct_share ELSE 0 END), 0) AS hongguo_share,
+            IFNULL(SUM(CASE WHEN c.channel_type = 'PDD' THEN c.post_deduct_share ELSE 0 END), 0) AS pdd_share,
+            IFNULL(SUM(c.post_deduct_share), 0) AS total_share,
+            MAX(c.settled_amount) AS settled_amount
+            , MAX(c.tax_loss_amount) AS tax_loss_amount
+        FROM biz_settlement_channel c
+        LEFT JOIN biz_drama d ON c.drama_id = d.drama_id AND d.del_flag = '0'
+        LEFT JOIN biz_contract ct ON c.contract_id = ct.contract_id AND ct.del_flag = '0'
+        LEFT JOIN deepthink.video_project_info v ON v.id = c.video_project_id
+        WHERE c.contract_type = 'video'
+          AND ct.member_id = #{memberId}
+          <if test="keyword != null and keyword != ''">
+              AND d.title LIKE CONCAT('%', #{keyword}, '%')
+          </if>
+        GROUP BY c.drama_id, c.video_project_id, d.title, c.contract_id, ct.contract_no, ct.member_id
+    </sql>
+
+    <select id="selectProducerSettlementCenterList" resultMap="SettlementDataCenterItemVOMap">
+        SELECT
+            t.drama_id,
+            t.contract_id,
+            t.project_id,
+            t.work_name,
+            t.work_type,
+            t.launch_date,
+            t.contract_no,
+            t.total_guarantee_amount,
+            t.mini_program_share,
+            t.native_share,
+            t.hongguo_share,
+            t.pdd_share,
+            t.total_share,
+            t.settled_amount,
+            t.tax_loss_amount
+        FROM (
+            <include refid="producerSettlementCenterSource"/>
+        ) t
+        <include refid="settlementCenterYearFilter"/>
+        ORDER BY t.total_share DESC
+        LIMIT #{pageSize} OFFSET #{offset}
+    </select>
+
+    <select id="selectProducerSettlementCenterCount" resultType="java.lang.Long">
+        SELECT COUNT(1)
+        FROM (
+            <include refid="producerSettlementCenterSource"/>
+        ) t
+        <include refid="settlementCenterYearFilter"/>
+    </select>
+
+    <select id="selectProducerSettlementCenterSummary" resultType="com.xl.copyright.portal.vo.SettlementDataCenterSummaryVO">
+        SELECT
+            IFNULL(SUM(t.mini_program_share), 0) AS miniProgramShareTotal,
+            IFNULL(SUM(t.native_share), 0) AS nativeShareTotal,
+            IFNULL(SUM(t.pdd_share), 0) AS pddShareTotal,
+            IFNULL(SUM(t.total_share), 0) AS totalShareTotal,
+            IFNULL(SUM(t.total_share), 0) AS totalEstimate,
+            IFNULL(SUM(t.settled_amount), 0) AS settledAmountTotal,
+            IFNULL(SUM(t.tax_loss_amount), 0) AS taxLossAmountTotal,
+            COUNT(1) AS totalCount
+        FROM (
+            <include refid="producerSettlementCenterSource"/>
+        ) t
+        <include refid="settlementCenterYearFilter"/>
+    </select>
+
+    <sql id="scriptwriterSettlementCenterSource">
+        SELECT
+            c.drama_id AS drama_id,
+            c.contract_id AS contract_id,
+            CONCAT(c.video_project_id, '') AS project_id,
+            s.script_name AS work_name,
+            '剧本' AS work_type,
+            CASE
+                WHEN MAX(v.project_ad_date) IS NULL THEN NULL
+                ELSE LEFT(CAST(MAX(v.project_ad_date) AS CHAR), 10)
+            END AS launch_date,
+            ct.contract_no AS contract_no,
+            MAX(c.total_guarantee_amount) AS total_guarantee_amount,
+            IFNULL(SUM(CASE WHEN c.channel_type = 'XCX' THEN c.post_deduct_share ELSE 0 END), 0) AS mini_program_share,
+            IFNULL(SUM(CASE WHEN c.channel_type = 'DYS' THEN c.post_deduct_share ELSE 0 END), 0) AS native_share,
+            IFNULL(SUM(CASE WHEN c.channel_type = 'HG' THEN c.post_deduct_share ELSE 0 END), 0) AS hongguo_share,
+            IFNULL(SUM(CASE WHEN c.channel_type = 'PDD' THEN c.post_deduct_share ELSE 0 END), 0) AS pdd_share,
+            IFNULL(SUM(c.post_deduct_share), 0) AS total_share,
+            MAX(c.settled_amount) AS settled_amount
+            , MAX(c.tax_loss_amount) AS tax_loss_amount
+        FROM biz_settlement_channel c
+        LEFT JOIN biz_script_submission s ON c.drama_id = s.script_id AND s.del_flag = '0'
+        LEFT JOIN biz_contract ct ON c.contract_id = ct.contract_id AND ct.del_flag = '0'
+        LEFT JOIN deepthink.video_project_info v ON v.id = c.video_project_id
+        WHERE c.contract_type = 'text'
+          AND ct.member_id = #{memberId}
+          <if test="keyword != null and keyword != ''">
+              AND s.script_name LIKE CONCAT('%', #{keyword}, '%')
+          </if>
+        GROUP BY c.drama_id, c.video_project_id, s.script_name, c.contract_id, ct.contract_no, ct.member_id
+    </sql>
+
+    <select id="selectScriptwriterSettlementCenterList" resultMap="SettlementDataCenterItemVOMap">
+        SELECT
+            t.drama_id,
+            t.contract_id,
+            t.project_id,
+            t.work_name,
+            t.work_type,
+            t.launch_date,
+            t.contract_no,
+            t.total_guarantee_amount,
+            t.mini_program_share,
+            t.native_share,
+            t.hongguo_share,
+            t.pdd_share,
+            t.total_share,
+            t.settled_amount,
+            t.tax_loss_amount
+        FROM (
+            <include refid="scriptwriterSettlementCenterSource"/>
+        ) t
+        <include refid="settlementCenterYearFilter"/>
+        ORDER BY t.total_share DESC
+        LIMIT #{pageSize} OFFSET #{offset}
+    </select>
+
+    <select id="selectScriptwriterSettlementCenterCount" resultType="java.lang.Long">
+        SELECT COUNT(1)
+        FROM (
+            <include refid="scriptwriterSettlementCenterSource"/>
+        ) t
+        <include refid="settlementCenterYearFilter"/>
+    </select>
+
+    <select id="selectScriptwriterSettlementCenterSummary" resultType="com.xl.copyright.portal.vo.SettlementDataCenterSummaryVO">
+        SELECT
+            IFNULL(SUM(t.mini_program_share), 0) AS miniProgramShareTotal,
+            IFNULL(SUM(t.native_share), 0) AS nativeShareTotal,
+            IFNULL(SUM(t.pdd_share), 0) AS pddShareTotal,
+            IFNULL(SUM(t.total_share), 0) AS totalShareTotal,
+            IFNULL(SUM(t.total_share), 0) AS totalEstimate,
+            IFNULL(SUM(t.settled_amount), 0) AS settledAmountTotal,
+            IFNULL(SUM(t.tax_loss_amount), 0) AS taxLossAmountTotal,
+            COUNT(1) AS totalCount
+        FROM (
+            <include refid="scriptwriterSettlementCenterSource"/>
+        ) t
+        <include refid="settlementCenterYearFilter"/>
+    </select>
+
+    <sql id="dateFilter">
+        <if test="dateFrom != null">
+            AND c.stat_date <![CDATA[>=]]> STR_TO_DATE(CAST(#{dateFrom} AS CHAR), '%Y%m%d')
+        </if>
+        <if test="dateTo != null">
+            AND c.stat_date <![CDATA[<=]]> STR_TO_DATE(CAST(#{dateTo} AS CHAR), '%Y%m%d')
+        </if>
+    </sql>
+
+    <sql id="settledAmountProjectSource">
+        SELECT
+            drama_id,
+            contract_id,
+            CONCAT(video_project_id, '') AS project_id,
+            CAST(contract_type AS CHAR) AS contract_type,
+            MAX(settled_amount) AS settled_amount
+        FROM biz_settlement_channel
+        GROUP BY drama_id, contract_id, video_project_id, CAST(contract_type AS CHAR)
+    </sql>
+
+    <sql id="producerDailyChannelFrom">
+        FROM biz_settlement_daily_channel c
+        LEFT JOIN biz_drama d
+            ON c.drama_id = d.drama_id
+            AND d.del_flag = '0'
+        LEFT JOIN biz_contract ct
+            ON c.contract_id = ct.contract_id
+            AND ct.del_flag = '0'
+        LEFT JOIN (
+            <include refid="settledAmountProjectSource"/>
+        ) sa
+            ON sa.contract_id = c.contract_id
+            AND sa.drama_id = c.drama_id
+            AND sa.project_id = CONCAT(c.video_project_id, '')
+            AND sa.contract_type = CAST(c.contract_type AS CHAR)
+        LEFT JOIN deepthink.video_project_info v
+            ON v.id = c.video_project_id
+        WHERE c.contract_type = 'video'
+          AND c.member_id = #{memberId}
+          <if test="_parameter.containsKey('keyword') and keyword != null and keyword != ''">
+              AND d.title LIKE CONCAT('%', #{keyword}, '%')
+          </if>
+          <include refid="dateFilter"/>
+    </sql>
+
+    <sql id="scriptwriterDailyChannelFrom">
+        FROM biz_settlement_daily_channel c
+        LEFT JOIN biz_script_submission s
+            ON c.drama_id = s.script_id
+            AND s.del_flag = '0'
+        LEFT JOIN biz_contract ct
+            ON c.contract_id = ct.contract_id
+            AND ct.del_flag = '0'
+        LEFT JOIN (
+            <include refid="settledAmountProjectSource"/>
+        ) sa
+            ON sa.contract_id = c.contract_id
+            AND sa.drama_id = c.drama_id
+            AND sa.project_id = CONCAT(c.video_project_id, '')
+            AND sa.contract_type = CAST(c.contract_type AS CHAR)
+        LEFT JOIN deepthink.video_project_info v
+            ON v.id = c.video_project_id
+        WHERE c.contract_type = 'text'
+          AND c.member_id = #{memberId}
+          <if test="_parameter.containsKey('keyword') and keyword != null and keyword != ''">
+              AND s.script_name LIKE CONCAT('%', #{keyword}, '%')
+          </if>
+          <include refid="dateFilter"/>
+    </sql>
+
+    <sql id="producerProjectDeductedSource">
+        SELECT
+            c.drama_id AS drama_id,
+            c.contract_id AS contract_id,
+            CONCAT(c.video_project_id, '') AS project_id,
+            MAX(d.title) AS work_name,
+            '短剧' AS work_type,
+            CASE
+                WHEN MAX(v.project_ad_date) IS NULL THEN NULL
+                ELSE LEFT(CAST(MAX(v.project_ad_date) AS CHAR), 10)
+            END AS launch_date,
+            MAX(ct.contract_no) AS contract_no,
+            IFNULL(MAX(ct.contract_amount), 0) AS total_guarantee_amount,
+            IFNULL(SUM(CASE WHEN c.channel_type = 'XCX' THEN c.post_deduct_share ELSE 0 END), 0) AS mini_program_share,
+            IFNULL(SUM(CASE WHEN c.channel_type = 'DYS' THEN c.post_deduct_share ELSE 0 END), 0) AS native_share,
+            IFNULL(SUM(CASE WHEN c.channel_type = 'PDD' THEN c.post_deduct_share ELSE 0 END), 0) AS pdd_share,
+            IFNULL(SUM(c.post_deduct_share), 0) AS total_share,
+            IFNULL(MAX(sa.settled_amount), 0) AS settled_amount
+        <include refid="producerDailyChannelFrom"/>
+        GROUP BY c.drama_id, c.contract_id, c.video_project_id
+    </sql>
+
+    <sql id="scriptwriterProjectDeductedSource">
+        SELECT
+            c.drama_id AS drama_id,
+            c.contract_id AS contract_id,
+            CONCAT(c.video_project_id, '') AS project_id,
+            MAX(s.script_name) AS work_name,
+            '剧本' AS work_type,
+            CASE
+                WHEN MAX(v.project_ad_date) IS NULL THEN NULL
+                ELSE LEFT(CAST(MAX(v.project_ad_date) AS CHAR), 10)
+            END AS launch_date,
+            MAX(ct.contract_no) AS contract_no,
+            IFNULL(MAX(ct.contract_amount), 0) AS total_guarantee_amount,
+            IFNULL(SUM(CASE WHEN c.channel_type = 'XCX' THEN c.post_deduct_share ELSE 0 END), 0) AS mini_program_share,
+            IFNULL(SUM(CASE WHEN c.channel_type = 'DYS' THEN c.post_deduct_share ELSE 0 END), 0) AS native_share,
+            IFNULL(SUM(CASE WHEN c.channel_type = 'PDD' THEN c.post_deduct_share ELSE 0 END), 0) AS pdd_share,
+            IFNULL(SUM(c.post_deduct_share), 0) AS total_share,
+            IFNULL(MAX(sa.settled_amount), 0) AS settled_amount
+        <include refid="scriptwriterDailyChannelFrom"/>
+        GROUP BY c.drama_id, c.contract_id, c.video_project_id
+    </sql>
+
+    <sql id="producerDailyDeductedSource">
+        SELECT
+            DATE_FORMAT(c.stat_date, '%Y-%m-%d') AS stat_date,
+            c.drama_id AS drama_id,
+            c.contract_id AS contract_id,
+            CONCAT(c.video_project_id, '') AS project_id,
+            IFNULL(SUM(CASE WHEN c.channel_type = 'XCX' THEN c.post_deduct_share ELSE 0 END), 0) AS mini_program_share,
+            IFNULL(SUM(CASE WHEN c.channel_type = 'DYS' THEN c.post_deduct_share ELSE 0 END), 0) AS native_share,
+            IFNULL(SUM(CASE WHEN c.channel_type = 'PDD' THEN c.post_deduct_share ELSE 0 END), 0) AS pdd_share,
+            IFNULL(SUM(c.post_deduct_share), 0) AS total_share
+        <include refid="producerDailyChannelFrom"/>
+        GROUP BY DATE_FORMAT(c.stat_date, '%Y-%m-%d'), c.drama_id, c.contract_id, c.video_project_id
+    </sql>
+
+    <sql id="scriptwriterDailyDeductedSource">
+        SELECT
+            DATE_FORMAT(c.stat_date, '%Y-%m-%d') AS stat_date,
+            c.drama_id AS drama_id,
+            c.contract_id AS contract_id,
+            CONCAT(c.video_project_id, '') AS project_id,
+            IFNULL(SUM(CASE WHEN c.channel_type = 'XCX' THEN c.post_deduct_share ELSE 0 END), 0) AS mini_program_share,
+            IFNULL(SUM(CASE WHEN c.channel_type = 'DYS' THEN c.post_deduct_share ELSE 0 END), 0) AS native_share,
+            IFNULL(SUM(CASE WHEN c.channel_type = 'PDD' THEN c.post_deduct_share ELSE 0 END), 0) AS pdd_share,
+            IFNULL(SUM(c.post_deduct_share), 0) AS total_share
+        <include refid="scriptwriterDailyChannelFrom"/>
+        GROUP BY DATE_FORMAT(c.stat_date, '%Y-%m-%d'), c.drama_id, c.contract_id, c.video_project_id
+    </sql>
+
+    <sql id="producerDailyStatMetricFrom">
+        FROM biz_settlement_daily_stat s
+        LEFT JOIN biz_drama d
+            ON s.drama_id = d.drama_id
+            AND d.del_flag = '0'
+        WHERE s.contract_type = 'video'
+          AND s.member_id = #{memberId}
+          <if test="keyword != null and keyword != ''">
+              AND d.title LIKE CONCAT('%', #{keyword}, '%')
+          </if>
+          <if test="dateTo != null">
+              AND s.stat_date <![CDATA[<=]]> STR_TO_DATE(CAST(#{dateTo} AS CHAR), '%Y%m%d')
+          </if>
+    </sql>
+
+    <sql id="scriptwriterDailyStatMetricFrom">
+        FROM biz_settlement_daily_stat s
+        LEFT JOIN biz_script_submission ss
+            ON s.drama_id = ss.script_id
+            AND ss.del_flag = '0'
+        WHERE s.contract_type = 'text'
+          AND s.member_id = #{memberId}
+          <if test="keyword != null and keyword != ''">
+              AND ss.script_name LIKE CONCAT('%', #{keyword}, '%')
+          </if>
+          <if test="dateTo != null">
+              AND s.stat_date <![CDATA[<=]]> STR_TO_DATE(CAST(#{dateTo} AS CHAR), '%Y%m%d')
+          </if>
+    </sql>
+
+    <select id="selectProducerSettlementDataCenterPage" resultMap="SettlementDataCenterItemVOMap">
+        SELECT
+            t.drama_id,
+            t.contract_id,
+            t.project_id,
+            t.work_name,
+            t.work_type,
+            t.launch_date,
+            t.contract_no,
+            t.total_guarantee_amount,
+            t.mini_program_share,
+            t.native_share,
+            t.pdd_share,
+            t.total_share,
+            t.settled_amount
+        FROM (
+            <include refid="producerProjectDeductedSource"/>
+        ) t
+        ORDER BY t.total_share DESC, t.project_id DESC
+        LIMIT #{pageSize} OFFSET #{offset}
+    </select>
+
+    <select id="selectProducerSettlementDataCenterCount" resultType="java.lang.Long">
+        SELECT COUNT(1)
+        FROM (
+            <include refid="producerProjectDeductedSource"/>
+        ) t
+    </select>
+
+    <select id="selectProducerSettlementDataCenterSummary" resultType="com.xl.copyright.portal.vo.SettlementDataCenterSummaryVO">
+        SELECT
+            IFNULL(SUM(t.mini_program_share), 0) AS miniProgramShareTotal,
+            IFNULL(SUM(t.native_share), 0) AS nativeShareTotal,
+            IFNULL(SUM(t.pdd_share), 0) AS pddShareTotal,
+            IFNULL(SUM(t.total_share), 0) AS totalShareTotal,
+            IFNULL(SUM(t.total_share), 0) AS totalEstimate,
+            COUNT(1) AS totalCount
+        FROM (
+            <include refid="producerProjectDeductedSource"/>
+        ) t
+    </select>
+
+    <select id="selectProducerSettlementDataCenterDailySummary" resultMap="SettlementDataCenterDetailVOMap">
+        SELECT
+            t.stat_date,
+            IFNULL(SUM(t.mini_program_share), 0) AS mini_program_share,
+            IFNULL(SUM(t.native_share), 0) AS native_share,
+            IFNULL(SUM(t.pdd_share), 0) AS pdd_share,
+            IFNULL(SUM(t.total_share), 0) AS total_share
+        FROM (
+            <include refid="producerDailyDeductedSource"/>
+        ) t
+        GROUP BY t.stat_date
+        ORDER BY t.stat_date DESC
+    </select>
+
+    <select id="selectProducerSettlementDataCenterMetricRows" resultMap="SettlementDataCenterMetricRowVOMap">
+        SELECT
+            DATE_FORMAT(s.stat_date, '%Y-%m-%d') AS stat_date,
+            CONCAT(s.video_project_id, '') AS project_id,
+            s.contract_id AS contract_id,
+            IFNULL(s.daily_party_b_revenue, 0) AS daily_revenue,
+            IFNULL(s.cumulative_party_b_revenue, 0) AS cumulative_revenue
+        <include refid="producerDailyStatMetricFrom"/>
+        ORDER BY s.stat_date ASC, s.video_project_id ASC, s.contract_id ASC
+    </select>
+
+    <select id="selectProducerSettlementDataCenterDetail" resultMap="SettlementDataCenterDetailVOMap">
+        SELECT
+            t.stat_date,
+            IFNULL(SUM(t.mini_program_share), 0) AS mini_program_share,
+            IFNULL(SUM(t.native_share), 0) AS native_share,
+            IFNULL(SUM(t.pdd_share), 0) AS pdd_share,
+            IFNULL(SUM(t.total_share), 0) AS total_share
+        FROM (
+            <include refid="producerDailyDeductedSource"/>
+        ) t
+        WHERE t.project_id = #{projectId}
+          <if test="contractId != null">
+              AND t.contract_id = #{contractId}
+          </if>
+        GROUP BY t.stat_date
+        ORDER BY t.stat_date DESC
+        LIMIT #{pageSize} OFFSET #{offset}
+    </select>
+
+    <select id="selectProducerSettlementDataCenterDetailCount" resultType="java.lang.Long">
+        SELECT COUNT(DISTINCT c.stat_date)
+        FROM biz_settlement_daily_channel c
+        WHERE c.contract_type = 'video'
+          AND c.member_id = #{memberId}
+          AND CONCAT(c.video_project_id, '') = #{projectId}
+          <if test="contractId != null">
+              AND c.contract_id = #{contractId}
+          </if>
+          <include refid="dateFilter"/>
+    </select>
+
+    <select id="selectScriptwriterSettlementDataCenterPage" resultMap="SettlementDataCenterItemVOMap">
+        SELECT
+            t.drama_id,
+            t.contract_id,
+            t.project_id,
+            t.work_name,
+            t.work_type,
+            t.launch_date,
+            t.contract_no,
+            t.total_guarantee_amount,
+            t.mini_program_share,
+            t.native_share,
+            t.pdd_share,
+            t.total_share,
+            t.settled_amount
+        FROM (
+            <include refid="scriptwriterProjectDeductedSource"/>
+        ) t
+        ORDER BY t.total_share DESC, t.project_id DESC
+        LIMIT #{pageSize} OFFSET #{offset}
+    </select>
+
+    <select id="selectScriptwriterSettlementDataCenterCount" resultType="java.lang.Long">
+        SELECT COUNT(1)
+        FROM (
+            <include refid="scriptwriterProjectDeductedSource"/>
+        ) t
+    </select>
+
+    <select id="selectScriptwriterSettlementDataCenterSummary" resultType="com.xl.copyright.portal.vo.SettlementDataCenterSummaryVO">
+        SELECT
+            IFNULL(SUM(t.mini_program_share), 0) AS miniProgramShareTotal,
+            IFNULL(SUM(t.native_share), 0) AS nativeShareTotal,
+            IFNULL(SUM(t.pdd_share), 0) AS pddShareTotal,
+            IFNULL(SUM(t.total_share), 0) AS totalShareTotal,
+            IFNULL(SUM(t.total_share), 0) AS totalEstimate,
+            COUNT(1) AS totalCount
+        FROM (
+            <include refid="scriptwriterProjectDeductedSource"/>
+        ) t
+    </select>
+
+    <select id="selectScriptwriterSettlementDataCenterDailySummary" resultMap="SettlementDataCenterDetailVOMap">
+        SELECT
+            t.stat_date,
+            IFNULL(SUM(t.mini_program_share), 0) AS mini_program_share,
+            IFNULL(SUM(t.native_share), 0) AS native_share,
+            IFNULL(SUM(t.pdd_share), 0) AS pdd_share,
+            IFNULL(SUM(t.total_share), 0) AS total_share
+        FROM (
+            <include refid="scriptwriterDailyDeductedSource"/>
+        ) t
+        GROUP BY t.stat_date
+        ORDER BY t.stat_date DESC
+    </select>
+
+    <select id="selectScriptwriterSettlementDataCenterMetricRows" resultMap="SettlementDataCenterMetricRowVOMap">
+        SELECT
+            DATE_FORMAT(s.stat_date, '%Y-%m-%d') AS stat_date,
+            CONCAT(s.video_project_id, '') AS project_id,
+            s.contract_id AS contract_id,
+            IFNULL(s.daily_party_b_revenue, 0) AS daily_revenue,
+            IFNULL(s.cumulative_party_b_revenue, 0) AS cumulative_revenue
+        <include refid="scriptwriterDailyStatMetricFrom"/>
+        ORDER BY s.stat_date ASC, s.video_project_id ASC, s.contract_id ASC
+    </select>
+
+    <select id="selectScriptwriterSettlementDataCenterDetail" resultMap="SettlementDataCenterDetailVOMap">
+        SELECT
+            t.stat_date,
+            IFNULL(SUM(t.mini_program_share), 0) AS mini_program_share,
+            IFNULL(SUM(t.native_share), 0) AS native_share,
+            IFNULL(SUM(t.pdd_share), 0) AS pdd_share,
+            IFNULL(SUM(t.total_share), 0) AS total_share
+        FROM (
+            <include refid="scriptwriterDailyDeductedSource"/>
+        ) t
+        WHERE t.project_id = #{projectId}
+          <if test="contractId != null">
+              AND t.contract_id = #{contractId}
+          </if>
+        GROUP BY t.stat_date
+        ORDER BY t.stat_date DESC
+        LIMIT #{pageSize} OFFSET #{offset}
+    </select>
+
+    <select id="selectScriptwriterSettlementDataCenterDetailCount" resultType="java.lang.Long">
+        SELECT COUNT(DISTINCT c.stat_date)
+        FROM biz_settlement_daily_channel c
+        WHERE c.contract_type = 'text'
+          AND c.member_id = #{memberId}
+          AND CONCAT(c.video_project_id, '') = #{projectId}
+          <if test="contractId != null">
+              AND c.contract_id = #{contractId}
+          </if>
+          <include refid="dateFilter"/>
+    </select>
+
+</mapper>

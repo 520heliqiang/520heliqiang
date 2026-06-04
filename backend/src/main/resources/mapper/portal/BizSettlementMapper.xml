@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xl.copyright.portal.mapper.BizSettlementMapper">
+
+    <resultMap id="SettlementListItemVOMap" type="com.xl.copyright.portal.vo.SettlementListItemVO">
+        <id column="settlement_id" property="settlementId"/>
+        <result column="settlement_no" property="settlementNo"/>
+        <result column="contract_id" property="contractId"/>
+        <result column="drama_id" property="dramaId"/>
+        <result column="paid_revenue" property="paidRevenue"/>
+        <result column="free_revenue" property="freeRevenue"/>
+        <result column="total_revenue" property="totalRevenue"/>
+        <result column="settlement_amount" property="settlementAmount"/>
+        <result column="paid_amount" property="paidAmount"/>
+        <result column="payment_date" property="paymentDate"/>
+        <result column="settlement_period" property="settlementPeriod"/>
+        <result column="settlement_status" property="settlementStatus"/>
+        <result column="create_time" property="createTime"/>
+        <result column="drama_title" property="dramaTitle"/>
+        <result column="category" property="category"/>
+        <result column="auth_type" property="authType"/>
+        <result column="contract_no" property="contractNo"/>
+        <result column="contract_type" property="contractType"/>
+        <result column="content_type" property="contentType"/>
+    </resultMap>
+
+    <resultMap id="SettlementBillDetailVOMap" type="com.xl.copyright.portal.vo.SettlementBillDetailVO">
+        <id column="settlement_id" property="settlementId"/>
+        <result column="member_id" property="memberId"/>
+        <result column="drama_id" property="dramaId"/>
+        <result column="contract_id" property="contractId"/>
+        <result column="project_id" property="projectId"/>
+        <result column="settlement_no" property="settlementNo"/>
+        <result column="settlement_period" property="settlementPeriod"/>
+        <result column="paid_revenue" property="paidRevenue"/>
+        <result column="free_revenue" property="freeRevenue"/>
+        <result column="total_revenue" property="totalRevenue"/>
+        <result column="native_revenue" property="nativeRevenue"/>
+        <result column="hongguo_revenue" property="hongguoRevenue"/>
+        <result column="mini_app_free_revenue" property="miniAppFreeRevenue"/>
+        <result column="mini_app_paid_revenue" property="miniAppPaidRevenue"/>
+        <result column="pdd_settle_revenue" property="pddSettleRevenue"/>
+        <result column="cumulative_revenue" property="cumulativeRevenue"/>
+        <result column="total_cost" property="totalCost"/>
+        <result column="bandwidth_cost" property="bandwidthCost"/>
+        <result column="service_fee" property="serviceFee"/>
+        <result column="native_service_fee" property="nativeServiceFee"/>
+        <result column="fixed_cost" property="fixedCost"/>
+        <result column="share_base" property="shareBase"/>
+        <result column="operation_cost" property="operationCost"/>
+        <result column="cooperation_profit" property="cooperationProfit"/>
+        <result column="contract_amount" property="contractAmount"/>
+        <result column="share_method" property="shareMethod"/>
+        <result column="share_ratio" property="shareRatio"/>
+        <result column="party_a_revenue" property="partyARevenue"/>
+        <result column="excess_amount" property="excessAmount"/>
+        <result column="party_b_revenue" property="partyBRevenue"/>
+        <result column="prev_settled" property="prevSettled"/>
+        <result column="cumulative_settlement_amount" property="cumulativeSettlementAmount"/>
+        <result column="monthly_settlement_amount" property="monthlySettlementAmount"/>
+        <result column="settlement_amount" property="settlementAmount"/>
+        <result column="tax_loss_amount" property="taxLossAmount"/>
+        <result column="native_free_cost" property="nativeFreeCost"/>
+        <result column="native_paid_cost" property="nativePaidCost"/>
+        <result column="mini_app_free_cost" property="miniAppFreeCost"/>
+        <result column="mini_app_paid_cost" property="miniAppPaidCost"/>
+        <result column="paid_amount" property="paidAmount"/>
+        <result column="payment_date" property="paymentDate"/>
+        <result column="settlement_status" property="settlementStatus"/>
+        <result column="drama_title" property="dramaTitle"/>
+        <result column="auth_type" property="authType"/>
+        <result column="contract_no" property="contractNo"/>
+        <result column="contract_type" property="contractType"/>
+        <result column="content_type" property="contentType"/>
+    </resultMap>
+
+    <resultMap id="SettlementWorkPeriodVOMap" type="com.xl.copyright.portal.vo.SettlementWorkPeriodVO">
+        <id column="settlement_id" property="settlementId"/>
+        <result column="settlement_period" property="settlementPeriod"/>
+        <result column="settlement_amount" property="settlementAmount"/>
+        <result column="tax_loss_amount" property="taxLossAmount"/>
+        <result column="paid_amount" property="paidAmount"/>
+        <result column="settlement_status" property="settlementStatus"/>
+        <result column="payment_date" property="paymentDate"/>
+    </resultMap>
+
+    <select id="sumNetAmountByMemberId" resultType="java.math.BigDecimal">
+        SELECT COALESCE(SUM(settlement_amount), 0)
+        FROM biz_settlement_monthly
+        WHERE member_id = #{memberId}
+    </select>
+
+    <select id="selectSettlementList" resultMap="SettlementListItemVOMap">
+        SELECT s.settlement_id, s.settlement_no, s.contract_id, s.drama_id,
+               s.mini_app_paid_revenue AS paid_revenue,
+               s.mini_app_free_revenue AS free_revenue,
+               s.total_income          AS total_revenue,
+               s.settlement_amount,
+               s.paid_amount, s.payment_date, s.settlement_period,
+               s.settlement_status, s.create_time,
+               d.title AS drama_title, d.category, d.auth_type,
+               c.contract_no, c.contract_type,
+               CASE WHEN c.contract_type = 'video' THEN 'video' ELSE 'text' END AS content_type
+        FROM biz_settlement_monthly s
+        LEFT JOIN biz_drama d ON s.drama_id = d.drama_id
+        LEFT JOIN biz_contract c ON s.contract_id = c.contract_id
+        WHERE s.member_id = #{memberId}
+          AND s.settlement_status != 'deft'
+        ORDER BY s.create_time DESC
+    </select>
+
+    <select id="countOwnedSettlement" resultType="java.lang.Long">
+        SELECT COUNT(1)
+        FROM biz_settlement_monthly s
+        WHERE s.member_id = #{memberId}
+          AND s.settlement_id = #{settlementId}
+    </select>
+
+    <select id="selectSettlementStatus" resultType="java.lang.String">
+        SELECT s.settlement_status
+        FROM biz_settlement_monthly s
+        WHERE s.member_id = #{memberId}
+          AND s.settlement_id = #{settlementId}
+        LIMIT 1
+    </select>
+
+    <select id="selectSettlementBillDetail" resultMap="SettlementBillDetailVOMap">
+        SELECT s.settlement_id, s.member_id, s.drama_id, s.contract_id,
+               CASE
+                   WHEN c.contract_type = 'text' THEN CAST(ss.video_project_id AS CHAR)
+                   ELSE CAST(d.video_project_id AS CHAR)
+               END AS project_id,
+               s.settlement_no, s.settlement_period,
+               s.mini_app_paid_revenue  AS paid_revenue,
+               s.mini_app_free_revenue  AS free_revenue,
+               s.total_income           AS total_revenue,
+               s.native_revenue,
+               s.hongguo_revenue,
+               s.mini_app_free_revenue,
+               s.mini_app_paid_revenue,
+               s.pdd_settle_revenue,
+               s.cumulative_cooperation AS cumulative_revenue,
+               s.total_cost,
+               s.bandwidth_cost,
+               s.service_fee,
+               s.native_service_fee,
+               s.fixed_cost,
+               s.share_base,
+               s.operation_cost,
+               s.cooperation_profit,
+               s.party_a_revenue,
+               s.party_b_revenue        AS excess_amount,
+               s.party_b_revenue,
+               s.contract_amount, s.share_method, s.share_ratio, s.prev_settled,
+               COALESCE(s.settlement_amount, 0) AS cumulative_settlement_amount,
+               COALESCE(s.monthly_settlement_amount, 0) AS monthly_settlement_amount,
+               COALESCE(s.monthly_settlement_amount, 0) AS settlement_amount,
+               COALESCE(s.tax_loss_amount, 0) AS tax_loss_amount,
+               s.native_free_cost,
+               s.native_paid_cost,
+               s.mini_app_free_cost,
+               s.mini_app_paid_cost,
+               s.paid_amount, s.payment_date, s.settlement_status,
+               CASE
+                   WHEN c.contract_type = 'text' THEN ss.script_name
+                   ELSE d.title
+               END AS drama_title,
+               d.auth_type,
+               c.contract_no, c.contract_type,
+               CASE WHEN c.contract_type = 'video' THEN 'video' ELSE 'text' END AS content_type
+        FROM biz_settlement_monthly s
+        LEFT JOIN biz_drama d ON s.drama_id = d.drama_id
+        LEFT JOIN biz_script_submission ss ON s.drama_id = ss.script_id
+        LEFT JOIN biz_contract c ON s.contract_id = c.contract_id
+        WHERE s.member_id = #{memberId}
+          AND s.settlement_id = #{settlementId}
+        LIMIT 1
+    </select>
+
+    <select id="selectSettlementWorkPeriods" resultMap="SettlementWorkPeriodVOMap">
+        SELECT s.settlement_id,
+               s.settlement_period,
+               COALESCE(s.monthly_settlement_amount, 0) AS settlement_amount,
+               COALESCE(s.tax_loss_amount, 0) AS tax_loss_amount,
+               s.paid_amount,
+               s.settlement_status,
+               s.payment_date
+        FROM biz_settlement_monthly s
+        WHERE s.member_id = #{memberId}
+          AND CAST(s.video_project_id AS CHAR) = #{projectId}
+          AND s.contract_id = #{contractId}
+          AND s.contract_type = #{contractType}
+        ORDER BY s.settlement_period DESC, s.create_time DESC
+    </select>
+
+</mapper>

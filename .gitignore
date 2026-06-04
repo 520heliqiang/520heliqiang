@@ -1,0 +1,39 @@
+# OS and IDE
+.DS_Store
+.idea/
+*.iml
+*.iws
+*.ipr
+
+# Local agent/tooling files
+.claude/
+.agents/
+
+# Logs
+*.log
+logs/
+
+# Backend build output
+backend/target/
+*.class
+*.jar
+*.war
+
+# Backend local configuration
+backend/src/main/resources/application*.yml
+backend/src/main/resources/application*.yaml
+backend/src/main/resources/application*.properties
+
+# Frontend dependencies and build output
+frontend/node_modules/
+frontend/dist/
+
+# Frontend local environment files
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
+frontend/*.local
+
+# Deployment scripts with environment-specific values
+frontend/deploy-prod.sh
+frontend/deploy-test.sh

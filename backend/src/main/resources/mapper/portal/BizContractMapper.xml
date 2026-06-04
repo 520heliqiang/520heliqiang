@@ -1,0 +1,340 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xl.copyright.portal.mapper.BizContractMapper">
+
+    <resultMap id="ContractListItemVOMap" type="com.xl.copyright.portal.vo.ContractListItemVO">
+        <id column="contract_id" property="contractId"/>
+        <result column="contract_no" property="contractNo"/>
+        <result column="contract_type" property="contractType"/>
+        <result column="drama_id" property="dramaId"/>
+        <result column="drama_title" property="dramaTitle"/>
+        <result column="auth_type" property="authType"/>
+        <result column="auth_nature" property="authNature"/>
+        <result column="start_date" property="startDate"/>
+        <result column="end_date" property="endDate"/>
+        <result column="contract_amount" property="contractAmount"/>
+        <result column="contract_status" property="contractStatus"/>
+        <result column="create_time" property="createTime"/>
+    </resultMap>
+
+    <resultMap id="ContractDetailVOMap" type="com.xl.copyright.portal.vo.ContractDetailVO">
+        <id column="contract_id" property="contractId"/>
+        <result column="contract_no" property="contractNo"/>
+        <result column="contract_type" property="contractType"/>
+        <result column="drama_id" property="dramaId"/>
+        <result column="drama_title" property="dramaTitle"/>
+        <result column="auth_type" property="authType"/>
+        <result column="auth_nature" property="authNature"/>
+        <result column="auth_platform" property="authPlatform"/>
+        <result column="auth_platform_other" property="authPlatformOther"/>
+        <result column="auth_territory" property="authTerritory"/>
+        <result column="auth_territory_other" property="authTerritoryOther"/>
+        <result column="auth_language" property="authLanguage"/>
+        <result column="auth_language_other" property="authLanguageOther"/>
+        <result column="payment_method" property="paymentMethod"/>
+        <result column="payment_days" property="paymentDays"/>
+        <result column="statement_days" property="statementDays"/>
+        <result column="byline_requirement" property="bylineRequirement"/>
+        <result column="remarks" property="remarks"/>
+        <result column="auth_period_years" property="authPeriodYears"/>
+        <result column="start_date" property="startDate"/>
+        <result column="end_date" property="endDate"/>
+        <result column="settlement_cycle" property="settlementCycle"/>
+        <result column="contract_url" property="contractUrl"/>
+        <result column="script_word_count" property="scriptWordCount"/>
+        <result column="total_episodes" property="totalEpisodes"/>
+        <result column="work_type" property="workType"/>
+        <result column="script_type" property="scriptType"/>
+        <result column="gender_target" property="genderTarget"/>
+        <result column="sub_license_right" property="subLicenseRight"/>
+        <result column="rights_protection" property="rightsProtection"/>
+        <result column="contract_amount" property="contractAmount"/>
+        <result column="contract_status" property="contractStatus"/>
+        <result column="review_result" property="reviewResult"/>
+        <result column="review_notes" property="reviewNotes"/>
+        <result column="reviewer" property="reviewer"/>
+        <result column="review_time" property="reviewTime"/>
+        <result column="esign_status_a" property="esignStatusA"/>
+        <result column="esign_status_b" property="esignStatusB"/>
+        <result column="sign_timestamp_a" property="signTimestampA"/>
+        <result column="sign_timestamp_b" property="signTimestampB"/>
+        <result column="create_time" property="createTime"/>
+        <result column="revenue_plan_id" property="revenuePlanId"/>
+        <result column="plan_name" property="planName"/>
+        <result column="share_method" property="shareMethod"/>
+        <result column="share_ratio" property="shareRatio"/>
+        <result column="strategy_type" property="strategyType"/>
+        <result column="invoice_type" property="invoiceType"/>
+        <result column="invoice_tax_rate" property="invoiceTaxRate"/>
+        <result column="signing_subject" property="signingSubject"/>
+    </resultMap>
+
+    <select id="selectContractListPaged" resultMap="ContractListItemVOMap">
+        SELECT c.contract_id, c.contract_no, c.contract_type,
+               <choose>
+                   <when test="memberType == 'scriptwriter'">
+                       s.script_id AS drama_id, s.script_name AS drama_title, s.auth_type, s.auth_nature,
+                   </when>
+                   <otherwise>
+                       d.drama_id, d.title AS drama_title, d.auth_type, d.auth_nature,
+                   </otherwise>
+               </choose>
+               c.start_date, c.end_date, c.contract_amount,
+               CASE
+                   WHEN (
+                       SELECT cr.review_result
+                       FROM biz_contract_review cr
+                       WHERE cr.contract_id = c.contract_id
+                       ORDER BY COALESCE(cr.review_time, cr.create_time) DESC, cr.review_id DESC
+                       LIMIT 1
+                   ) = 'rejected' THEN 'rejected'
+                   ELSE c.contract_status
+               END AS contract_status,
+               c.create_time
+        FROM biz_contract c
+        <choose>
+            <when test="memberType == 'scriptwriter'">
+                LEFT JOIN biz_script_submission s ON s.contract_id = c.contract_id AND s.del_flag = '0'
+            </when>
+            <otherwise>
+                LEFT JOIN biz_drama d ON d.contract_id = c.contract_id AND d.del_flag = '0'
+            </otherwise>
+        </choose>
+        WHERE c.member_id = #{memberId}
+          AND c.del_flag = '0'
+          AND c.contract_status != 'draft'
+          AND c.contract_type = <choose><when test="memberType == 'scriptwriter'">'text'</when><otherwise>'video'</otherwise></choose>
+          <if test="keyword != null and keyword != ''">
+          AND (
+              <choose>
+                  <when test="memberType == 'scriptwriter'">
+                      s.script_name LIKE CONCAT('%',#{keyword},'%')
+                  </when>
+                  <otherwise>
+                      d.title LIKE CONCAT('%',#{keyword},'%')
+                  </otherwise>
+              </choose>
+              OR c.contract_no LIKE CONCAT('%',#{keyword},'%')
+          )
+          </if>
+          <if test="contractStatus != null and contractStatus != ''">
+          <choose>
+              <when test="contractStatus == 'applying'">
+                  AND (
+                      CASE
+                          WHEN (
+                              SELECT cr.review_result
+                              FROM biz_contract_review cr
+                              WHERE cr.contract_id = c.contract_id
+                              ORDER BY COALESCE(cr.review_time, cr.create_time) DESC, cr.review_id DESC
+                              LIMIT 1
+                          ) = 'rejected' THEN 'rejected'
+                          ELSE c.contract_status
+                      END
+                  ) IN ('pending_confirm_a','pending_confirm_b','pending_review','pending_sign_a','pending_sign_b','pending_sign')
+              </when>
+              <when test="contractStatus == 'completed'">
+                  AND (
+                      CASE
+                          WHEN (
+                              SELECT cr.review_result
+                              FROM biz_contract_review cr
+                              WHERE cr.contract_id = c.contract_id
+                              ORDER BY COALESCE(cr.review_time, cr.create_time) DESC, cr.review_id DESC
+                              LIMIT 1
+                          ) = 'rejected' THEN 'rejected'
+                          ELSE c.contract_status
+                      END
+                  ) IN ('active','expired')
+              </when>
+              <when test="contractStatus == 'terminated'">
+                  AND (
+                      CASE
+                          WHEN (
+                              SELECT cr.review_result
+                              FROM biz_contract_review cr
+                              WHERE cr.contract_id = c.contract_id
+                              ORDER BY COALESCE(cr.review_time, cr.create_time) DESC, cr.review_id DESC
+                              LIMIT 1
+                          ) = 'rejected' THEN 'rejected'
+                          ELSE c.contract_status
+                      END
+                  ) = 'rejected'
+              </when>
+              <otherwise>
+                  AND (
+                      CASE
+                          WHEN (
+                              SELECT cr.review_result
+                              FROM biz_contract_review cr
+                              WHERE cr.contract_id = c.contract_id
+                              ORDER BY COALESCE(cr.review_time, cr.create_time) DESC, cr.review_id DESC
+                              LIMIT 1
+                          ) = 'rejected' THEN 'rejected'
+                          ELSE c.contract_status
+                      END
+                  ) = #{contractStatus}
+              </otherwise>
+          </choose>
+          </if>
+        ORDER BY c.create_time DESC
+        LIMIT #{pageSize} OFFSET #{offset}
+    </select>
+
+    <select id="selectContractListCount" resultType="java.lang.Long">
+        SELECT COUNT(1)
+        FROM biz_contract c
+        <choose>
+            <when test="memberType == 'scriptwriter'">
+                LEFT JOIN biz_script_submission s ON s.contract_id = c.contract_id AND s.del_flag = '0'
+            </when>
+            <otherwise>
+                LEFT JOIN biz_drama d ON d.contract_id = c.contract_id AND d.del_flag = '0'
+            </otherwise>
+        </choose>
+        WHERE c.member_id = #{memberId}
+          AND c.del_flag = '0'
+          AND c.contract_status != 'draft'
+          AND c.contract_type = <choose><when test="memberType == 'scriptwriter'">'text'</when><otherwise>'video'</otherwise></choose>
+          <if test="keyword != null and keyword != ''">
+          AND (
+              <choose>
+                  <when test="memberType == 'scriptwriter'">
+                      s.script_name LIKE CONCAT('%',#{keyword},'%')
+                  </when>
+                  <otherwise>
+                      d.title LIKE CONCAT('%',#{keyword},'%')
+                  </otherwise>
+              </choose>
+              OR c.contract_no LIKE CONCAT('%',#{keyword},'%')
+          )
+          </if>
+          <if test="contractStatus != null and contractStatus != ''">
+          <choose>
+              <when test="contractStatus == 'applying'">
+                  AND (
+                      CASE
+                          WHEN (
+                              SELECT cr.review_result
+                              FROM biz_contract_review cr
+                              WHERE cr.contract_id = c.contract_id
+                              ORDER BY COALESCE(cr.review_time, cr.create_time) DESC, cr.review_id DESC
+                              LIMIT 1
+                          ) = 'rejected' THEN 'rejected'
+                          ELSE c.contract_status
+                      END
+                  ) IN ('pending_confirm_a','pending_confirm_b','pending_review','pending_sign_a','pending_sign_b','pending_sign')
+              </when>
+              <when test="contractStatus == 'completed'">
+                  AND (
+                      CASE
+                          WHEN (
+                              SELECT cr.review_result
+                              FROM biz_contract_review cr
+                              WHERE cr.contract_id = c.contract_id
+                              ORDER BY COALESCE(cr.review_time, cr.create_time) DESC, cr.review_id DESC
+                              LIMIT 1
+                          ) = 'rejected' THEN 'rejected'
+                          ELSE c.contract_status
+                      END
+                  ) IN ('active','expired')
+              </when>
+              <when test="contractStatus == 'terminated'">
+                  AND (
+                      CASE
+                          WHEN (
+                              SELECT cr.review_result
+                              FROM biz_contract_review cr
+                              WHERE cr.contract_id = c.contract_id
+                              ORDER BY COALESCE(cr.review_time, cr.create_time) DESC, cr.review_id DESC
+                              LIMIT 1
+                          ) = 'rejected' THEN 'rejected'
+                          ELSE c.contract_status
+                      END
+                  ) = 'rejected'
+              </when>
+              <otherwise>
+                  AND (
+                      CASE
+                          WHEN (
+                              SELECT cr.review_result
+                              FROM biz_contract_review cr
+                              WHERE cr.contract_id = c.contract_id
+                              ORDER BY COALESCE(cr.review_time, cr.create_time) DESC, cr.review_id DESC
+                              LIMIT 1
+                          ) = 'rejected' THEN 'rejected'
+                          ELSE c.contract_status
+                      END
+                  ) = #{contractStatus}
+              </otherwise>
+          </choose>
+          </if>
+    </select>
+
+    <select id="selectContractDetail" resultMap="ContractDetailVOMap">
+        SELECT c.contract_id, c.contract_no, c.contract_type,
+               <choose>
+                   <when test="memberType == 'scriptwriter'">
+                       s.script_id AS drama_id, s.script_name AS drama_title, s.auth_type, s.auth_nature,
+                       s.script_word_count, s.total_episodes, s.work_type, s.script_type, s.gender_target,
+                       s.sub_license_right, s.rights_protection,
+                   </when>
+                   <otherwise>
+                       d.drama_id, d.title AS drama_title, d.auth_type, d.auth_nature,
+                       NULL AS script_word_count, d.total_episodes, NULL AS work_type, NULL AS script_type, NULL AS gender_target,
+                       NULL AS sub_license_right, NULL AS rights_protection,
+                   </otherwise>
+               </choose>
+               c.auth_platform, c.auth_platform_other, c.auth_territory, c.auth_territory_other,
+               c.auth_language, c.auth_language_other, c.payment_method, c.payment_days, c.statement_days, c.byline_requirement,
+               c.remark AS remarks, c.auth_period_years, c.start_date, c.end_date, c.settlement_cycle, c.contract_url,
+               c.contract_amount, c.contract_status, c.esign_status_a, c.esign_status_b, c.create_time,
+               c.revenue_plan_id, rp.plan_name, rp.share_method, rp.share_ratio, rp.strategy_type,
+               c.invoice_type, c.invoice_tax_rate, c.signing_subject,
+               (SELECT cr.review_result
+                FROM biz_contract_review cr
+                WHERE cr.contract_id = c.contract_id
+                ORDER BY COALESCE(cr.review_time, cr.create_time) DESC, cr.review_id DESC
+                LIMIT 1) AS review_result,
+               (SELECT cr.review_notes
+                FROM biz_contract_review cr
+                WHERE cr.contract_id = c.contract_id
+                ORDER BY COALESCE(cr.review_time, cr.create_time) DESC, cr.review_id DESC
+                LIMIT 1) AS review_notes,
+               (SELECT cr.reviewer
+                FROM biz_contract_review cr
+                WHERE cr.contract_id = c.contract_id
+                ORDER BY COALESCE(cr.review_time, cr.create_time) DESC, cr.review_id DESC
+                LIMIT 1) AS reviewer,
+               (SELECT cr.review_time
+                FROM biz_contract_review cr
+                WHERE cr.contract_id = c.contract_id
+                ORDER BY COALESCE(cr.review_time, cr.create_time) DESC, cr.review_id DESC
+                LIMIT 1) AS review_time,
+               (SELECT operate_time_ms
+                FROM biz_esign_sign_log
+                WHERE biz_contract_id = c.contract_id
+                  AND signer_type = 'A'
+                ORDER BY id DESC
+                LIMIT 1) AS sign_timestamp_a,
+               (SELECT operate_time_ms
+                FROM biz_esign_sign_log
+                WHERE biz_contract_id = c.contract_id
+                  AND signer_type = 'B'
+                ORDER BY id DESC
+                LIMIT 1) AS sign_timestamp_b
+        FROM biz_contract c
+        <choose>
+            <when test="memberType == 'scriptwriter'">
+                LEFT JOIN biz_script_submission s ON s.contract_id = c.contract_id AND s.del_flag = '0'
+            </when>
+            <otherwise>
+                LEFT JOIN biz_drama d ON d.contract_id = c.contract_id AND d.del_flag = '0'
+            </otherwise>
+        </choose>
+        LEFT JOIN biz_revenue_plan rp ON c.revenue_plan_id = rp.plan_id
+        WHERE c.contract_id = #{contractId}
+          AND c.del_flag = '0'
+    </select>
+
+</mapper>
